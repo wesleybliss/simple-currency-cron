@@ -1,9 +1,17 @@
 import { kv } from '@vercel/kv'
 
+type KvClient = {
+    get: <T>(key: string) => Promise<T | null>
+    set: <T>(key: string, value: T) => Promise<unknown>
+    del: (key: string) => Promise<number>
+}
+
+const client = kv as unknown as KvClient
+
 export const readFactory = <T>(key: string) => async (): Promise<T | null> => {
     
     try {
-        return await kv.get<T>(key)
+        return await client.get<T>(key)
     } catch (error) {
         console.error(error)
         throw new Error(`Failed to read ${key} from cache`)
@@ -13,7 +21,7 @@ export const readFactory = <T>(key: string) => async (): Promise<T | null> => {
 export const writeFactory = <T>(key: string) => async (data: T): Promise<unknown> => {
     
     try {
-        return await kv.set(key, data)
+        return await client.set(key, data)
     } catch (error) {
         console.error(error)
         throw new Error(`Failed to write ${key} to cache`)
@@ -23,7 +31,7 @@ export const writeFactory = <T>(key: string) => async (data: T): Promise<unknown
 export const deleteFactory = (key: string) => async (): Promise<number> => {
     
     try {
-        return await kv.del(key)
+        return await client.del(key)
     } catch (error) {
         console.error(error)
         throw new Error(`Failed to delete ${key} to cache`)

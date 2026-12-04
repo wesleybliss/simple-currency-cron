@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "type": "module",
+  "packageManager": "pnpm@10.30.0",
   "scripts": {
     "start": "vercel dev --listen 3002",
     "build": "next build",
@@ -45,5 +46,11 @@
     "jiti": "^2.7.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp"
+    ]
   }
 }
