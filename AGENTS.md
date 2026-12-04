@@ -22,23 +22,23 @@ A simple currency conversion API built on Vercel serverless functions, fetching 
 
 ```
 /api                 # Serverless API endpoints
-  /clear.js          # Cache invalidation endpoint
-  /convert.js        # Single currency pair conversion
-  /currencies.js     # List all available currencies with rates
-  /pairs.js          # Multi-target currency conversion
-  /status.js         # Health check endpoint
+  /clear.ts          # Cache invalidation endpoint
+  /convert.ts        # Single currency pair conversion
+  /currencies.ts     # List all available currencies with rates
+  /pairs.ts          # Multi-target currency conversion
+  /status.ts         # Health check endpoint
 
 /app                 # Next.js app directory
-  /layout.jsx        # Root layout component
-  /page.jsx          # Home page (minimal, mostly TODO)
+  /layout.tsx        # Root layout component
+  /page.tsx          # Home page (minimal, mostly TODO)
 
 /lib                 # Shared utilities and modules
-  /api.js            # Generic HTTP client class
-  /cache.js          # Cache abstraction layer
-  /env.js            # Environment variable validation
-  /kv.js             # Vercel KV wrapper functions
-  /openExchangeRatesApi.js  # Configured API client for OpenExchangeRates
-  /utils.js          # Time calculations and data validation utilities
+  /api.ts            # Generic HTTP client class
+  /cache.ts          # Cache abstraction layer
+  /env.ts            # Environment variable validation
+  /kv.ts             # Vercel KV wrapper functions
+  /openExchangeRatesApi.ts  # Configured API client for OpenExchangeRates
+  /utils.ts          # Time calculations and data validation utilities
 ```
 
 ## Architecture Patterns
@@ -79,8 +79,8 @@ A simple currency conversion API built on Vercel serverless functions, fetching 
 
 ### Import Style
 - Use ES module imports: `import X from 'Y'`
-- Import wildcard for modules with multiple exports: `import * as cache from '../lib/cache.js'`
-- Always include `.js` extension in relative imports
+- Import wildcard for modules with multiple exports: `import * as cache from '../lib/cache.ts'`
+- Always include `.ts` extension in relative imports for server/shared TypeScript modules
 
 ### Variable Declarations
 - Prefer `const` by default, `let` when reassignment needed
