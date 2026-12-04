@@ -1,18 +1,19 @@
-import pkg from '../package.json' with { type: 'json' }
-import * as cache from '../lib/cache.js'
+import type { VercelRequest, VercelResponse } from '@vercel/node'
 
-export default async (req, res) => {
+import * as cache from '../lib/cache.ts'
+import pkg from '../package.json' with { type: 'json' }
+
+export default async (req: VercelRequest, res: VercelResponse): Promise<void> => {
     
-    /* res.setHeader('Access-Control-Allow-Origin', '*')
-    res.setHeader('Access-Control-Allow-Methods', '*')
-    res.setHeader('Access-Control-Allow-Headers', '*') */
-    
-    if (req.method === 'OPTIONS')
-        return res.status(200).end()
+    if (req.method === 'OPTIONS') {
+        res.status(200).end()
+        return
+    }
     
     const currencies = await cache.readCurrencies()
     const pairs = await cache.readPairs()
     const converts = await cache.readConverts()
+    const convertLength = Array.isArray(converts) ? converts.length : 0
     
     console.log('/status', {
         currencies,
@@ -25,7 +26,6 @@ export default async (req, res) => {
         version: pkg.version,
         currencies: currencies?.data?.currencies?.length || 0,
         pairs: Object.keys(pairs || {}).length,
-        converts: converts?.length,
+        converts: convertLength,
     })
-    
 }
