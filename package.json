@@ -21,7 +21,6 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.18",
-    "@vercel/kv": "^3.0.0",
     "aws4fetch": "^1.0.20",
     "next": "15.2.8",
     "postcss": "^8.5.6",

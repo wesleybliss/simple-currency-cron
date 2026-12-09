@@ -4,12 +4,5 @@
             "path": "/api/sync",
             "schedule": "0 9 * * *"
         }
-    ],
-    "redirects": [
-        {
-            "source": "/api/currencies",
-            "destination": "https://grana.gammagamma.co/rates/currencies.json",
-            "permanent": false
-        }
     ]
 }
