@@ -1,63 +1,71 @@
 # AGENTS.md
 
 ## Project Overview
-A simple currency conversion API built on Vercel serverless functions, fetching exchange rates from OpenExchangeRates.org with caching via Vercel KV.
+A simple currency converter. A Vercel cron syncs exchange rates from OpenExchangeRates.org to Cloudflare R2; the Next.js web app reads that public JSON and converts client-side.
 
 ## Tech Stack
 
 ### Core Framework
-- **Next.js 15.2.8** - Used for serverless API routes and minimal frontend
-- **Vercel** - Deployment platform with serverless functions and KV storage
+- **Next.js 15.2.8** - Minimal frontend plus one sync serverless function
+- **Vercel** - Deployment platform and daily cron for rate publishing
+- **Cloudflare R2** - Public rates JSON hosted at `grana.gammagamma.co`
 - **Node.js (ES Modules)** - Project uses `"type": "module"` in package.json
 
 ### Dependencies
-- **@vercel/kv** (^3.0.0) - Redis-compatible key-value store for caching exchange rate data
-- **next** (15.2.8) - Framework for API routes and React pages
+- **aws4fetch** - Signed uploads to Cloudflare R2
+- **next** (15.2.8) - Framework for the web app and `/api/sync`
 
 ### External APIs
 - **OpenExchangeRates.org** - Source for currency exchange rate data
   - Requires `OPEN_EXCHANGE_RATES_APP_ID` environment variable
+- **Cloudflare R2** - Destination for published rates
+  - Requires `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+  - Optional: `R2_BUCKET_NAME` (default `grana`), `R2_RATES_PREFIX` (default `rates`)
 
 ## Project Structure
 
 ```
-/api                 # Serverless API endpoints
-  /clear.ts          # Cache invalidation endpoint
-  /convert.ts        # Single currency pair conversion
-  /currencies.ts     # List all available currencies with rates
-  /pairs.ts          # Multi-target currency conversion
-  /status.ts         # Health check endpoint
+/api                 # Serverless endpoints
+  /sync.ts           # Cron: fetch OER rates and publish to R2
 
 /app                 # Next.js app directory
   /layout.tsx        # Root layout component
-  /page.tsx          # Home page (minimal, mostly TODO)
+  /page.tsx          # Currency converter UI (fetches R2 JSON)
+
+/bin
+  /syncR2.ts         # Local CLI to publish rates to R2
 
 /lib                 # Shared utilities and modules
   /api.ts            # Generic HTTP client class
-  /cache.ts          # Cache abstraction layer
+  /currencies.ts     # Fetch + validate OER currency payloads
   /env.ts            # Environment variable validation
-  /kv.ts             # Vercel KV wrapper functions
   /openExchangeRatesApi.ts  # Configured API client for OpenExchangeRates
-  /utils.ts          # Time calculations and data validation utilities
+  /r2.ts             # Cloudflare R2 upload helpers
+  /rates.ts          # Public rates URL, fetch, and client-side convert
+  /utils.ts          # Data validation utilities
 ```
 
 ## Architecture Patterns
 
-### Caching Strategy
-- 6-hour cache TTL for currency data (configurable per cache type)
-- Cache keys support sub-keys for granular storage (e.g., `converts:USD-EUR`)
-- Factory pattern for cache operations: `readFactory`, `writeFactory`, `deleteFactory`
-- Cache entries include timestamp for TTL validation
+### Rate Publishing
+- Daily cron hits `GET/POST /api/sync` (09:00 UTC)
+- Sync fetches OER currencies + latest rates, validates them, uploads `rates/currencies.json` to R2
+- Optional `CRON_SECRET` bearer auth on `/api/sync`
+- Local equivalent: `pnpm sync`
+
+### Web App Conversion
+- Frontend loads `https://grana.gammagamma.co/rates/currencies.json` (override with `NEXT_PUBLIC_RATES_URL`)
+- Conversion is client-side using USD-based cross rates: `amount * (toRate / fromRate)`
+- No Vercel KV or conversion API routes
 
 ### API Client Pattern
-- Generic `Api` class in `lib/api.js` provides HTTP methods (GET, POST, PUT, DELETE)
-- Instance configured with base URL and headers
+- Generic `Api` class in `lib/api.ts` provides HTTP methods (GET, POST, PUT, DELETE)
 - OpenExchangeRates client is a singleton with auth token in headers
 
 ### Environment Variables
-- Custom validation helpers: `str()`, `int()`, `bol()`
+- Custom validation helpers: `str()`, `int()`, `bol()`, `optStr()`
 - Throws errors for missing required vars, supports default values
-- Centralized in `lib/env.js` with structured exports
+- Centralized in `lib/env.ts` with structured exports
 
 ## Coding Style Guidelines
 
@@ -65,21 +73,21 @@ A simple currency conversion API built on Vercel serverless functions, fetching 
 - **4 spaces** for indentation (not tabs)
 - No curly braces for single-statement blocks:
   ```javascript
-  if (!cached)
-      return null
+  if (!fromCurrency)
+      throw new Error(`Unknown currency: ${from}`)
   ```
 - Opening braces on same line for multi-statement blocks:
   ```javascript
-  if (cached) {
-      console.info('convert: read from cache')
-      base = cached.rates[baseName]
+  if (!response.ok) {
+      const text = await response.text().catch(() => '')
+      throw new Error(`R2 PUT failed (${response.status}): ${text}`)
   }
   ```
 - Empty lines before and after block boundaries for readability
 
 ### Import Style
 - Use ES module imports: `import X from 'Y'`
-- Import wildcard for modules with multiple exports: `import * as cache from '../lib/cache.ts'`
+- Import wildcard for modules with multiple exports when useful
 - Always include `.ts` extension in relative imports for server/shared TypeScript modules
 
 ### Variable Declarations
@@ -94,16 +102,10 @@ A simple currency conversion API built on Vercel serverless functions, fetching 
 - Named exports for utilities: `export const readFactory = ...`
 
 ### Error Handling
-- Try-catch blocks in all API endpoints
+- Try-catch blocks in API endpoints
 - Return 500 status with `{ error: e.message }` for errors
 - Console logging: `console.info()` for success, `console.error()` for errors, `console.warn()` for warnings
 - Throw descriptive errors: `throw new Error('The baseUrl must be a string')`
-
-### API Response Structure
-- Include `source` field to indicate cache vs. remote: `{ source: 'cache' }` or `{ source: 'remote' }`
-- Include `timestamp` for data freshness
-- Wrap data in `data` field for consistency
-- Use proper HTTP status codes: 200 (success), 401 (unauthorized), 500 (error)
 
 ### Async/Await
 - Use `async/await` consistently (no raw promises)
@@ -123,20 +125,15 @@ A simple currency conversion API built on Vercel serverless functions, fetching 
 ## Key Features
 
 ### Endpoints
-- `GET /api/status` - Health check (scheduled cron every 9am)
-- `GET /api/currencies` - Fetch all available currencies with USD rates
-- `GET /api/convert?from=USD&to=EUR&value=100&refresh=true` - Convert single pair
-- `POST /api/pairs` - Convert base currency to multiple targets (body: `{ base, targets[], value, refresh }`)
-- `GET /api/clear?key=currencies` - Clear specific cache keys
+- `GET|POST /api/sync` - Publish latest rates to Cloudflare R2 (cron + manual)
 
-### Cache Management
-- Automatic TTL check (6 hours default)
-- Manual refresh via `?refresh=true` query param or `refresh` in request body
-- Selective clearing via `/api/clear` endpoint
+### Public Rates
+- `GET https://grana.gammagamma.co/rates/currencies.json` - Currency list with USD rates
 
 ## Development Commands
 ```bash
 pnpm start             # Start dev server on port 3002
+pnpm sync              # Publish rates to R2 locally
 pnpm run deploy        # Deploy to Vercel production
 pnpm run adb:proxy     # Proxy localhost:3002 via adb for Android testing
 ```
@@ -144,10 +141,17 @@ pnpm run adb:proxy     # Proxy localhost:3002 via adb for Android testing
 ## Environment Setup
 Required environment variables:
 - `OPEN_EXCHANGE_RATES_APP_ID` - API key for OpenExchangeRates.org
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` - Cloudflare R2 credentials
+
+Optional:
+- `R2_BUCKET_NAME` (default `grana`)
+- `R2_RATES_PREFIX` (default `rates`)
+- `CRON_SECRET` - Bearer token required by `/api/sync` when set
+- `NEXT_PUBLIC_RATES_URL` - Override public rates JSON URL for the web app
 
 Local development uses `.env.development.local` file.
 
 ## Testing Notes
 - No test framework currently configured
-- API responses include `source` field to verify cache behavior
-- Use `refresh` parameter to bypass cache for testing
+- Rates payload includes `source` and `timestamp` fields
+- Web app converts entirely in the browser after fetching the public JSON

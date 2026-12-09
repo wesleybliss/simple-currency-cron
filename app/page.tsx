@@ -1,22 +1,54 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import useDebug from '../hooks/useDebug.ts'
-
-type ConvertResponse = {
-    result: number
-    source: string
-} & Record<string, number | string>
+import {
+    convertAmount,
+    type ConvertResult,
+    fetchRates,
+    type RatesPayload,
+} from '../lib/rates.ts'
 
 export default function Home() {
     
     const [fromCurrency, setFromCurrency] = useState('USD')
     const [toCurrency, setToCurrency] = useState('EUR')
     const [amount, setAmount] = useState('100')
-    const [result, setResult] = useState<ConvertResponse | null>(null)
+    const [rates, setRates] = useState<RatesPayload | null>(null)
+    const [result, setResult] = useState<ConvertResult | null>(null)
     const [loading, setLoading] = useState(false)
+    const [loadingRates, setLoadingRates] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    
+    useEffect(() => {
+        
+        let cancelled = false
+        
+        const loadRates = async () => {
+            
+            setLoadingRates(true)
+            setError(null)
+            
+            try {
+                const payload = await fetchRates()
+                
+                if (!cancelled)
+                    setRates(payload)
+            } catch (err) {
+                if (!cancelled)
+                    setError(err instanceof Error ? err.message : 'Failed to load rates')
+            } finally {
+                if (!cancelled)
+                    setLoadingRates(false)
+            }
+        }
+        
+        void loadRates()
+        
+        return () => {
+            cancelled = true
+        }
+    }, [])
     
     const handleSwap = () => {
         setFromCurrency(toCurrency)
@@ -24,33 +56,38 @@ export default function Home() {
         setResult(null)
     }
     
-    const handleConvert = async () => {
+    const handleConvert = () => {
         
-        if (!fromCurrency || !toCurrency || !amount)
+        if (!fromCurrency || !toCurrency || !amount || !rates)
             return
+        
+        const value = Number(amount)
+        
+        if (Number.isNaN(value)) {
+            setError('Amount must be a number')
+            return
+        }
         
         setLoading(true)
         setError(null)
         setResult(null)
         
         try {
-            const response = await fetch(`/api/convert?from=${toCurrency}&to=${fromCurrency}&value=${amount}`)
+            const converted = convertAmount(rates.data.currencies, {
+                from: fromCurrency,
+                to: toCurrency,
+                amount: value,
+                source: rates.source,
+                timestamp: rates.timestamp,
+            })
             
-            if (!response.ok)
-                throw new Error('Failed to convert currency')
-            
-            const data = await response.json() as ConvertResponse
-            setResult(data)
+            setResult(converted)
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Unknown error')
         } finally {
             setLoading(false)
         }
     }
-    
-    useDebug()
-    
-    const exchangeRate = typeof result?.[toCurrency] === 'number' ? result[toCurrency] : null
     
     return (
         <main className="flex min-h-screen flex-col items-center justify-center p-8">
@@ -105,10 +142,10 @@ export default function Home() {
                     
                     <button
                         onClick={handleConvert}
-                        disabled={loading}
+                        disabled={loading || loadingRates || !rates}
                         className="w-full bg-blue-600 text-white px-6 py-3 text-lg rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
                     >
-                        {loading ? 'Converting...' : 'Convert'}
+                        {loadingRates ? 'Loading rates...' : loading ? 'Converting...' : 'Convert'}
                     </button>
                 </div>
                 
@@ -124,13 +161,13 @@ export default function Home() {
                             <div className="text-center">
                                 <p className="text-sm text-gray-600 mb-1">Exchange Rate</p>
                                 <p className="text-xl font-semibold">
-                                    1 {fromCurrency} = {exchangeRate} {toCurrency}
+                                    1 {result.from} = {result.rate} {result.to}
                                 </p>
                             </div>
                             <div className="border-t pt-3 text-center">
                                 <p className="text-sm text-gray-600 mb-1">Converted Amount</p>
                                 <p className="text-2xl font-bold text-blue-600">
-                                    {result.result.toFixed(2)} {toCurrency}
+                                    {result.result.toFixed(2)} {result.to}
                                 </p>
                             </div>
                             <p className="text-xs text-gray-500 text-center">
